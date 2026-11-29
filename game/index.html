@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tumbleworks — a physics sandbox</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1420; font-family: system-ui, -apple-system, sans-serif; }
+  #stage { display: flex; flex-direction: column; height: 100vh; width: 100vw; max-width: 1280px; margin: 0 auto; background: #0e1420; position: relative; }
+  /* Top bar */
+  #topbar { height: 46px; flex: 0 0 46px; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: #1c2433; color: #fff; }
+  #topbar h1 { font-size: 19px; margin: 0; letter-spacing: 1px; }
+  #challenge-name { color: #9fb0c3; font-size: 14px; }
+  #progress { color: #ffd76a; font-weight: 700; font-size: 14px; margin-left: auto; }
+  .top-btn { background: #39445a; color: #fff; border: 0; border-radius: 8px; padding: 7px 16px; font-size: 13px; cursor: pointer; }
+  .top-btn:hover { background: #4a5878; }
+  /* Scene */
+  #scene-wrap { flex: 1 1 auto; position: relative; min-height: 0; }
+  #game { width: 100%; height: 100%; display: block; touch-action: none; }
+  #banner { display: none; position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(20, 28, 44, 0.88); color: #fff; border-radius: 12px; padding: 10px 22px; text-align: center; pointer-events: none; }
+  #banner-title { font-size: 18px; font-weight: 700; }
+  #banner-sub { font-size: 13px; color: #b9c6d6; margin-top: 2px; }
+  /* Toolbar */
+  #toolbar { flex: 0 0 112px; display: flex; gap: 10px; padding: 8px 10px; background: #141a26; }
+  #toolbar-tools { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: 1fr 1fr; gap: 4px; width: 560px; flex: 0 0 560px; }
+  .tool { background: #232c3d; border: 2px solid transparent; border-radius: 8px; color: #dfe6ef; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px; position: relative; }
+  .tool:hover { background: #2e3a50; }
+  .tool.selected { border-color: #ffd76a; background: #2e3a50; }
+  .tool-name { font-size: 9.5px; line-height: 1.1; text-align: center; }
+  .tool-key { position: absolute; top: 1px; right: 4px; font-size: 9px; color: #8fa1b5; }
+  #challenge-panel { flex: 1 1 auto; color: #fff; display: flex; flex-direction: column; justify-content: center; padding: 0 8px; min-width: 0; }
+  #challenge-info { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #parts-used { font-size: 12.5px; color: #9fb0c3; margin-top: 4px; }
+  #actions { display: grid; grid-template-columns: repeat(3, 74px); grid-template-rows: 1fr 1fr; gap: 5px; flex: 0 0 auto; }
+  .action { background: #39445a; color: #fff; border: 0; border-radius: 8px; font-size: 12px; cursor: pointer; padding: 4px 2px; }
+  .action:hover { background: #4a5878; }
+  .action.active { background: #7a5a1e; }
+  .action small { display: block; font-size: 9.5px; color: #b9c6d6; }
+  /* Overlays */
+  .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10, 15, 25, 0.55); z-index: 10; }
+  .panel { background: rgba(20, 28, 44, 0.96); color: #fff; border-radius: 16px; padding: 26px 30px; width: 560px; max-width: 92vw; max-height: 92vh; overflow: auto; box-shadow: 0 12px 48px rgba(0,0,0,0.5); }
+  .panel h2 { margin: 0 0 4px; font-size: 30px; letter-spacing: 2px; }
+  .panel p { color: #b9c6d6; margin: 4px 0 14px; }
+  .big-btn { display: block; width: 100%; background: #ffd76a; color: #231a05; border: 0; border-radius: 10px; padding: 12px; font-size: 16px; font-weight: 700; cursor: pointer; margin: 6px 0; }
+  .big-btn:hover { background: #ffe08a; }
+  .ghost-btn { display: block; width: 100%; background: #2b3648; color: #fff; border: 0; border-radius: 10px; padding: 10px; font-size: 14px; cursor: pointer; margin: 6px 0; }
+  .challenge-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; background: #232c3d; color: #fff; border: 0; border-radius: 10px; padding: 9px 12px; margin: 5px 0; cursor: pointer; text-align: left; }
+  .challenge-item:hover { background: #2e3a50; }
+  .challenge-item span { color: #9fb0c3; font-size: 12.5px; }
+  #win-stars { font-size: 40px; color: #ffd76a; letter-spacing: 6px; margin: 8px 0; }
+  .keys { font-size: 13.5px; line-height: 1.9; color: #dfe6ef; }
+  .keys b { color: #ffd76a; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #errors { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header id="topbar">
+    <h1>TUMBLEWORKS</h1>
+    <span id="challenge-name">Free Play</span>
+    <span id="progress"></span>
+    <button class="top-btn" id="menu-btn">Menu</button>
+    <button class="top-btn" id="sound-top-btn">Sound</button>
+    <button class="top-btn" id="help-btn">Help</button>
+  </header>
+
+  <div id="scene-wrap">
+    <canvas id="game" width="1280" height="642" aria-label="Tumbleworks physics sandbox"></canvas>
+    <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+  </div>
+
+  <footer id="toolbar">
+    <div id="toolbar-tools"></div>
+    <div id="challenge-panel">
+      <div id="challenge-info">Free Play — build anything, break everything</div>
+      <div id="parts-used">Parts used: 0 • R retry • N next</div>
+    </div>
+    <div id="actions">
+      <button class="action" id="undo-btn">Undo<small>U</small></button>
+      <button class="action" id="clear-btn">Clear<small>C</small></button>
+      <button class="action" id="pause-btn">Pause<small>Space</small></button>
+      <button class="action" id="flip-btn">Flip gravity<small>V</small></button>
+      <button class="action" id="slowmo-btn">Slow-mo<small>Shift</small></button>
+      <button class="action" id="sound-btn">Sound<small>S</small></button>
+    </div>
+  </footer>
+
+  <div class="overlay" id="menu-overlay">
+    <div class="panel">
+      <h2>TUMBLEWORKS</h2>
+      <p>A physics sandbox. Build with balls, crates, beams, ropes, balloons and bombs — then smash it all down. Behind this menu, a castle is already falling apart.</p>
+      <button class="big-btn" id="play-sandbox">▶ Play Sandbox</button>
+      <div id="challenge-list"></div>
+      <p style="font-size:12.5px">Mouse to build and drag · number keys pick tools · Space pauses · Shift slows time · U undoes · C clears · V flips gravity · R does the challenge action.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="win-overlay">
+    <div class="panel" style="text-align:center">
+      <h2 id="win-title">Cleared!</h2>
+      <div id="win-stars">★★★</div>
+      <p id="win-detail"></p>
+      <button class="big-btn" id="win-next">Next challenge →</button>
+      <button class="ghost-btn" id="win-replay">Replay this one</button>
+      <button class="ghost-btn" id="win-menu">Back to menu</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="help-overlay">
+    <div class="panel">
+      <h2>How to play</h2>
+      <div class="keys">
+        <b>Hand (`)</b> — drag anything around.<br>
+        <b>1–4</b> — steel, wood, bouncy and glass balls. <b>5</b> crate · <b>6</b> TNT crate.<br>
+        <b>7</b> beam · <b>8</b> glass pane · <b>9</b> rope — drag to aim, release to place.<br>
+        <b>0</b> wrecker — a wrecking ball on a rope. <b>B</b> balloon — ties itself to a load and lifts it.<br>
+        <b>G</b> gravity well — pulls everything in. <b>P</b> portal — click twice for A and B.<br>
+        <b>M</b> magnet — pulls steel only. <b>K</b> bounce pad. <b>X</b> bomb — blows up in 1.5 s.<br>
+        <b>E</b> eraser — removes what you built.<br>
+        <b>Space</b> pause · <b>Shift</b> slow motion · <b>U</b> undo (40 steps) · <b>C</b> clear · <b>V</b> flip gravity · <b>R</b> challenge action · <b>N</b> next challenge.
+      </div>
+      <p>Glass shatters on a hard hit. An egg cracks over 260 px/s. TNT chains: one blast sets off the next 0.14 s later. Three balloons lift a crate.</p>
+      <button class="big-btn" id="help-close">Got it</button>
+    </div>
+  </div>
+
+  <p id="status" role="status" aria-live="polite"></p>
+  <div id="errors"></div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
